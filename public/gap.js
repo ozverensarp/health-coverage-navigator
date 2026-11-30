@@ -1,0 +1,16 @@
+// Shared between the intake estimate and the map-based health navigator.
+function renderGap(host,g){
+ host.replaceChildren();if(!g)return;
+ const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;parent.append(n);return n};
+ const euro=n=>'€'+n.toLocaleString('en-IE'), wait=n=>n?n+' months':'None listed';
+ const box=el('section',null,host);box.className='gap-card';el('small','YOUR POLICY REVIEW',box);el('h2','Coverage Gap Identified',box);
+ el('p',`${g.label} · ${g.policy} · Clause ${g.clause}`,box);
+ el('p',g.excluded?`Your plan excludes this treatment${g.approval?' unless the insurer gives prior approval':''}. Without cover, you pay the full price.`:`Your plan covers ${g.rate}% of the eligible price. ${g.rate<100?'Your share starts at '+(100-g.rate)+'%. ':''}${g.copay?'A fixed fee of '+euro(g.copay)+' also applies. ':''}${g.limited?'Your remaining annual allowance may increase what you pay.':''}`,box);
+ if(!g.products.length){el('p','Ask your broker to review suitable alternatives.',box);return}
+ const d=el('details',null,box);el('summary','Compare future cover ('+g.products.length+' options)',d);
+ el('p','Fictional plans and indicative premiums, not offers. These are alternatives, not benefits to add together. Existing or planned treatment may be excluded.',d);
+ const wrap=el('div',null,d);wrap.className='gap-table';const table=el('table',null,wrap);const head=el('tr',null,el('thead',null,table));for(const h of ['For '+g.label,'Current plan',...g.products.map(p=>p.name)])el('th',h,head);
+ const body=el('tbody',null,table);for(const [label,current,key] of [['Monthly premium','Not provided',p=>euro(p.premium)],['Eligible price covered',g.rate+'%',p=>p.rate+'%'],['Annual limit',g.limit==null?'Not provided':`${euro(g.limit)} (${euro(g.remaining)} left)`,p=>euro(p.limit)],['Waiting period',g.excluded?'Not applicable':wait(g.wait),p=>wait(p.wait)],['Benefits',g.excluded?'Treatment excluded':'Subject to current policy terms',p=>p.benefit]]){const row=el('tr',null,body);el('th',label,row);el('td',current,row);for(const p of g.products)el('td',key(p),row)}
+ const form=el('form',null,d);form.className='gap-request';const status=el('p','',form);status.setAttribute('role','status');const field=(tag,label)=>{const l=el('label',label,form);const input=el(tag,null,l);input.required=true;return input};const select=field('select','Option to discuss');for(const p of g.products)el('option',p.name,select).value=p.id;
+ const email=field('input','Your email');email.type='email';email.maxLength=254;email.autocomplete='email';const send=el('button','Request a Quote',form);send.type='submit';form.onsubmit=async e=>{e.preventDefault();send.disabled=true;try{const r=await fetch('/api/recommendations/interest',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({service:g.service,product:select.value,email:email.value})});if(!r.ok)throw Error();const name=select.selectedOptions[0].textContent;form.replaceChildren(status);status.textContent=`Interest recorded for ${name}. Your broker can contact you to discuss suitable insurance options. This demo saves requests temporarily; it does not send an email or change your cover.`}catch{status.textContent='Request not recorded. Please try again.';send.disabled=false}};
+}
