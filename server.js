@@ -2,6 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const pdf = require("pdf-parse");
 const { samplePolicy, treatments, categories, providers } = require("./data/data");
+const {gap,options}=require('./recommendations');
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15e6 } });
 app.use(express.json());
@@ -114,8 +115,11 @@ app.post("/api/answer", (req, res) => {
   const clause = pol.clauses.find(c => c.treatment === treatment) || null;
   const list = search({ city, treatment }).map(p => ({ ...p, est: estimate(pol, treatment, p.id) }));
   list.sort((a, b) => (a.est.customer ?? 1e9) - (b.est.customer ?? 1e9));
-  res.json({ clause, treatment, city, base: estimate(pol, treatment), providers: list, policy: { name: pol.name, sample: pol.sample, limits: pol.limits, annualLimit: pol.annualLimit, annualUsed: pol.annualUsed, startDate: pol.startDate } });
+  res.json({ gap:gap(pol,treatment,list.map(p=>p.est.price).filter(Number.isFinite)), clause, treatment, city, base: estimate(pol, treatment), providers: list, policy: { name: pol.name, sample: pol.sample, limits: pol.limits, annualLimit: pol.annualLimit, annualUsed: pol.annualUsed, startDate: pol.startDate } });
 });
+// Keep quote leads out of the public demo cases feed. Demo process memory only.
+const interests=[];
+app.post('/api/recommendations/interest',(req,res)=>{const {service,product,email}=req.body;if(typeof service!=='string'||!Object.hasOwn(treatments,service)||!options(service).some(p=>p.id===product)||typeof email!=='string'||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return res.status(400).json({error:'Choose a valid product and contact email.'});if(interests.length>=1000)return res.status(503).json({error:'Request capacity reached.'});interests.push({at:new Date().toISOString(),service,product,email:email.trim()});res.status(201).json({ok:true})});
 app.post("/api/contact", (req, res) => {
   const { name, contact, message, policyId } = req.body;
   if (!name || !contact) return res.status(400).json({ error: "Name and contact required" });
