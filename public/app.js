@@ -22,7 +22,7 @@ const departments = {
  hospitalization:['Inpatient wards','Patients stay overnight for care and monitoring. A nightly estimate is not the total bill; confirm room, treatment and length of stay.']
 };
 const friendly=new Proxy({},{get:(_,k)=>S.meta?.treatments[k]?.short||k});
-async function init(){S.meta=await api("/api/meta");await load();
+async function init(){S.meta=await api("/api/meta");await load();if(new URLSearchParams(location.search).has('intake')){let h;try{h=JSON.parse(sessionStorage.getItem('health-intake'))}catch{}if(!h||!Object.hasOwn(S.meta.treatments,h.service)||!S.meta.cities.includes(h.city)){location.replace('/');return}const p=await post('/api/health/plan',{id:h.id});if(!p.id){$('#main').textContent='Policy session expired. Choose New estimate to upload it again.';return}if(!S.policies.some(x=>x.id===p.id))S.policies.push(p);Object.assign(S,{pid:p.id,city:h.city,t:h.service,cat:S.meta.treatments[h.service].cat,quote:h.amount,quotedService:h.service})}
  $("#nav").onclick=e=>e.target.dataset.k&&go(e.target.dataset.k);
  $("#talk").onclick=()=>{$("#modal").hidden=false};$("#cx").onclick=()=>{$("#modal").hidden=true};
  $("#cs").onclick=async()=>{const r=await post("/api/contact",{name:$("#cn").value,contact:$("#cc").value,message:$("#cm").value,policyId:S.pid});
@@ -36,9 +36,9 @@ async function init(){S.meta=await api("/api/meta");await load();
  go("home")}
 async function load(sel){S.policies=await api("/api/policies");S.pid=sel||S.pid||S.policies[0].id}
 function add(c,t){const d=document.createElement("div");d.className="m "+c;d.textContent=t;$("#log").append(d);$("#log").scrollTop=1e9}
-async function send(){const t=$("#in").value.trim();if(!t)return;$("#in").value="";add("u",t);
- const r=await post("/api/chat",{policyId:S.pid,message:t});add("a",r.reply||r.error);
- if(r.escalated)add("a","I have passed this to your broker, who will follow up. You can also use \"Talk to my broker\".")}
+async function send(){const t=$("#in").value.trim();if(!t||$('#send').disabled)return;$('#send').disabled=true;$("#in").value="";add("u",t);
+ try{if(!/annual|limit|limite/i.test(t)){const r=await post('/api/health/guide',{message:t});if(r.error)throw Error(r.error);if(r.urgent){add('a','For a possible medical emergency in Portugal, call 112. Do not wait for a coverage check.');return}if(!r.services.length){add('a','Which kind of visit or test are you looking for? You can also choose a service in the navigator.');return}add('a',`Suggested services: choose a service to check your policy and map in ${r.city||S.city}. This is not a diagnosis.`);const row=document.createElement('div');row.className='sugg';for(const k of r.services){const b=document.createElement('button');b.textContent=S.meta.treatments[k].short;b.onclick=()=>{S.t=k;S.cat=S.meta.treatments[k].cat;S.city=r.city||S.city;$('#x').click();go('home')};row.append(b)}$('#log').append(row);row.scrollIntoView({block:'nearest'});return}
+ const r=await post('/api/chat',{policyId:S.pid,message:t});add('a',r.reply||r.error)}catch{add('a','Could not load suggestions. Try again or select a service on the map.')}finally{$('#send').disabled=false}}
 function go(k){if(S.map){S.map.remove();S.map=null}document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.k===k));
  window.scrollTo(0,0);k==="plan"?plan($("#main")):home($("#main"))}
 function home(m){m.innerHTML=`<h1>Is my treatment covered?</h1><p class="lead">Choose your treatment and city. We will show what your plan covers, where you can go and what you would pay.</p>
@@ -66,7 +66,7 @@ async function check(){const seq=++serial, panel=$("#res");const r=await post("/
  <div class="card ans ${showCost?"":"warn"}"><div class="q">3. How much will I pay?</div><div class="a">${showCost?"from "+eur(best.est.customer):c?.excluded?"Full price":"Unknown"}</div><div class="mut">${showCost?`Cheapest option for you (price ${eur(best.est.price)}, insurer pays ${eur(best.est.insurer)}).`:"Prices depend on the provider."}</div></div></div>
  ${r.providers.length?`<div class="card"><h2>Providers in ${esc(S.city)}</h2><div class="split"><div id="map"></div><div class="plist" id="pl"></div></div></div>`:`<div class="card">No providers found in ${esc(S.city)} for this treatment. Try another city.</div>`}
  <div id="detail"></div>`;
- if(r.providers.length)drawMap(r)}
+ if(S.quote&&S.t===S.quotedService){const e=await post('/api/estimate',{policyId:S.pid,treatment:S.t,amount:S.quote});if(seq!==serial||!panel.isConnected)return;panel.insertAdjacentHTML('afterbegin',`<section class="card"><h2>Your supplied quote</h2><p>Total ${eur(S.quote)} · Insurer ${eur(e.insurer)} · You pay ${eur(e.customer)}</p><small>Illustrative policy split. Provider prices below are separate comparisons.</small></section>`)}if(r.providers.length)drawMap(r)}
 function drawMap(r){S.map=L.map("map").setView([39.5,-8.2],6);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(S.map);
  const mk={};r.providers.forEach(p=>mk[p.id]=L.marker([p.lat,p.lng]).addTo(S.map).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.address)}`));
  S.map.fitBounds(L.latLngBounds(r.providers.map(p=>[p.lat,p.lng])).pad(.4),{maxZoom:14});
