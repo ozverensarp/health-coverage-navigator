@@ -89,9 +89,9 @@ app.post('/api/health/session',upload.single('policy'),async(req,res)=>{
  try{if(!req.file)return res.json({id:samplePolicy.id});const {text}=await pdf(Uint8Array.from(req.file.buffer));if(!text.trim())return res.status(422).json({error:'Upload a text PDF, not a scan.'});const p=extractPolicy(text,'Your uploaded policy');p.id=require('node:crypto').randomUUID();privatePlans.set(p.id,p);setTimeout(()=>privatePlans.delete(p.id),3600000).unref();res.json({id:p.id});}catch{return res.status(422).json({error:'Could not read that policy PDF.'})}
 });
 app.post('/api/health/plan',(req,res)=>{const p=getPlan(req.body.id);p?res.json(p):res.status(404).json({error:'Policy session expired. Start a new estimate.'})});
-app.post('/api/health/guide',async(req,res)=>{const {message,useAI}=req.body;if(typeof message!=='string'||!message.trim()||message.length>1200)return res.status(400).json({error:'Enter up to 1200 characters.'});res.json({...await guide(message,detectTreatment,useAI===true),city:detectCity(message)})});
+app.post('/api/health/guide',async(req,res)=>{const {message}=req.body;if(typeof message!=='string'||!message.trim()||message.length>1200)return res.status(400).json({error:'Enter up to 1200 characters.'});res.json({...guide(message,detectTreatment),city:detectCity(message)})});
 require('./intake')({app,upload,pdf,cities,treatments,samplePolicy,detectTreatment,extractPolicy,estimate,search,norm});
-app.get("/api/meta", (req, res) => res.json({ treatments, categories, cities, specialties: [...new Set(providers.flatMap(p => p.specialties))], llm: !!process.env.OPENAI_API_KEY }));
+app.get("/api/meta", (req, res) => res.json({ treatments, categories, cities, specialties: [...new Set(providers.flatMap(p => p.specialties))], llm: false }));
 app.get("/api/policies", (req, res) => res.json([...policies.values()]));
 app.post("/api/policies/upload", upload.single("file"), async (req, res) => {
   try {
@@ -150,13 +150,6 @@ app.post("/api/chat", async (req, res) => {
   if (est.provider?.source) reply += ' ' + est.provider.basis[treatment];
   const escalated = !c || c.needsReview || c.coverage == null || c.needsPreauth || !policy_ok(pol) || (provs[0] && !provs[0].priceVerified);
   if (escalated) { reply += " Some points need confirmation, so I flagged this for a human broker."; cases.push({ at: new Date().toISOString(), policy: pol.name, question: message }); }
-  if (process.env.ANTHROPIC_API_KEY) {
-    try {
-      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5", max_tokens: 500, system: "You assist insurance brokers. Answer ONLY from the provided facts; cite clause ids; say when unsure.", messages: [{ role: "user", content: `Facts:\n${JSON.stringify({ clauses: pol.clauses, annualLimit: pol.annualLimit, estimate: est, draft: reply })}\n\nQuestion: ${message}` }] }) });
-      const j = await r.json(); if (j.content?.[0]?.text) reply = j.content[0].text;
-    } catch {}
-  }
   res.json({ reply, escalated, clauses: c ? [c] : [], providers: provs, estimate: est, treatment, city });
 });
 function policy_ok(p) { return p.sample || false; }
