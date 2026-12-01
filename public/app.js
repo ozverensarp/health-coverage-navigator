@@ -41,17 +41,7 @@ async function send(){const t=$("#in").value.trim();if(!t||$('#send').disabled)r
  const r=await post('/api/chat',{policyId:S.pid,message:t});add('a',r.reply||r.error)}catch{add('a','Could not load suggestions. Try again or select a service on the map.')}finally{$('#send').disabled=false}}
 function go(k){if(S.map){S.map.remove();S.map=null}document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.k===k));
  window.scrollTo(0,0);k==="plan"?plan($("#main")):home($("#main"))}
-function home(m){m.innerHTML=`<h1>Is my treatment covered?</h1><p class="lead">Choose your treatment and city. We will show what your plan covers, where you can go and what you would pay.</p>
-<div class="card"><label class="l">What kind of care?</label><div class="chips" id="cats">${Object.entries(S.meta.categories).map(([k,v])=>`<button class="chip ${k===S.cat?"on":""}" data-c="${k}">${v}</button>`).join("")}</div>
-<label class="l">What do you need?</label><div class="chips" id="chips"></div><section class="department" id="dept" aria-live="polite"></section>
-<label class="l" for="city">Where?</label><div class="chips"><select id="city">${S.meta.cities.map(c=>`<option ${c===S.city?"selected":""}>${c}</option>`).join("")}</select></div>
-<button class="btn" id="go">Check my coverage</button></div><div id="res"></div>`;
- const drawChips=()=>{$("#chips").innerHTML=Object.entries(S.meta.treatments).filter(([k,v])=>v.cat===S.cat).map(([k,v])=>`<button class="chip ${k===S.t?"on":""}" data-k="${k}">${v.short}</button>`).join("");const d=departments[S.t];$("#dept").hidden=!d;$("#dept").innerHTML=d?`<strong>${esc(d[0])}</strong><div>${esc(d[1])}</div>`:""};
- const first=()=>Object.keys(S.meta.treatments).find(k=>S.meta.treatments[k].cat===S.cat);
- $("#cats").onclick=e=>{const c=e.target.dataset.c;if(!c)return;S.cat=c;S.t=first();document.querySelectorAll("#cats .chip").forEach(x=>x.classList.toggle("on",x.dataset.c===c));drawChips();check()};
- drawChips();
- $("#chips").onclick=e=>{const k=e.target.dataset.k;if(!k)return;S.t=k;drawChips();check()};
- $("#city").onchange=e=>{S.city=e.target.value;check()};$("#go").onclick=check;check()}
+function home(m){const d=departments[S.t];m.innerHTML=`<h1>${esc(friendly[S.t])} coverage results</h1>${d?`<details class="department"><summary>About ${esc(d[0])}</summary><div>${esc(d[1])}</div></details>`:""}<div id="res"></div>`;check()}
 let serial=0;
 async function check(){const seq=++serial, panel=$("#res");const r=await post("/api/answer",{policyId:S.pid,treatment:S.t,city:S.city});if(seq!==serial||!panel.isConnected)return;if(S.map){S.map.remove();S.map=null}S.r=r;
  const c=r.clause,b=r.base,best=r.providers[0];
@@ -64,8 +54,9 @@ async function check(){const seq=++serial, panel=$("#res");const r=await post("/
  <div class="card ans ${cls}"><div class="q">1. Am I covered?</div><div class="a">${cov}</div><div class="mut">${esc(sub)}</div>${c?`<details><summary class="mut">Policy wording (clause ${esc(c.id)})</summary><p>${esc(c.text)}</p></details>`:""}</div>
  <div class="card ans"><div class="q">2. Where can I go?</div><div class="a">${r.providers.length} provider${r.providers.length===1?"":"s"}</div><div class="mut">Example providers in ${esc(S.city)} offering ${friendly[S.t].toLowerCase()}.</div></div>
  <div class="card ans ${showCost?"":"warn"}"><div class="q">3. How much will I pay?</div><div class="a">${showCost?"from "+eur(best.est.customer):c?.excluded?"Full price":"Unknown"}</div><div class="mut">${showCost?`Cheapest option for you (price ${eur(best.est.price)}, insurer pays ${eur(best.est.insurer)}).`:"Prices depend on the provider."}</div></div></div>
- <div id="gap"></div>${r.providers.length?`<div class="card"><h2>Providers in ${esc(S.city)}</h2><div class="split"><div id="map"></div><div class="plist" id="pl"></div></div></div>`:`<div class="card">No providers found in ${esc(S.city)} for this treatment. Try another city.</div>`}
+ <div id="gap"></div><div class="card"><div class="city-filter"><label for="city">City</label><select id="city">${S.meta.cities.map(c=>`<option ${c===S.city?"selected":""}>${esc(c)}</option>`).join("")}</select></div>${r.providers.length?`<h2>Providers in ${esc(S.city)}</h2><div class="split"><div id="map"></div><div class="plist" id="pl"></div></div>`:`<p>No providers found in ${esc(S.city)} for this treatment. Try another city.</p>`}</div>
  <div id="detail"></div>`;
+ $('#city').onchange=e=>{S.city=e.target.value;check()};
  renderGap($('#gap'),r.gap);
  if(S.quote&&S.t===S.quotedService){const e=await post('/api/estimate',{policyId:S.pid,treatment:S.t,amount:S.quote});if(seq!==serial||!panel.isConnected)return;panel.insertAdjacentHTML('afterbegin',`<section class="card"><h2>Your supplied quote</h2><p>Total ${eur(S.quote)} · Insurer ${eur(e.insurer)} · You pay ${eur(e.customer)}</p><small>Illustrative policy split. Provider prices below are separate comparisons.</small></section>`)}if(r.providers.length)drawMap(r)}
 function drawMap(r){S.map=L.map("map").setView([39.5,-8.2],6);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(S.map);
